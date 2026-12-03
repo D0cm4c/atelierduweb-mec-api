@@ -17,9 +17,11 @@ Plugin qui expose les informations de **M.E. Calendar** via l'API REST pour l'ap
 | 1 — Organisateur | `mec_organizer` (wp/v2/mec-events) | ✅ actif | Nom, email, tél, site de l'organisateur (postmeta `mec_organizer_id`). |
 | 2 — Lieu | `mec_location` (wp/v2/mec-events) | ✅ actif | Nom, adresse, site du lieu (postmeta `mec_location_id`). |
 | Tarif | `mec_price` (wp/v2/mec-events) | ✅ actif | Coût brut (`mec_cost`), montant numérique, devise MEC. |
-| 3 — Places restantes | `mec_availability` (wp/v2/mec-events) | ✅ actif | Limite (`mec_total_bookings_limit`), réservées, restantes, « Complet ». |
+| 3 — Places restantes | `mec_availability` (wp/v2/mec-events) | ✅ actif | Limite lue dans la postmeta **`mec_booking`** (`bookings_limit` + `bookings_limit_unlimited` — vérifié sur le site ; `mec_total_bookings_limit` en repli), vendues, restantes, « Complet ». |
 | 4 — Pré-remplissage | script wp_footer | ✅ actif | Pré-remplit le formulaire de réservation MEC à partir de paramètres d'URL `adw_*` (voir ci-dessous). |
-| 5 — Inscriptions | `GET /wp-json/adw-mec/v1/inscriptions` | ❌ inactif | Bookings MEC avec **n° de membre** (détecté par le libellé du champ formulaire contenant « membre »). **Server-to-server uniquement**, secret header `X-ADW-Secret`. |
+| 5 — Inscriptions | `GET /wp-json/adw-mec/v1/inscriptions` | ❌ inactif | Bookings MEC avec **n° de membre** (libellé « membre » ou champ `reg` réglé, défaut **26**). **Server-to-server uniquement**, secret header `X-ADW-Secret`. |
+| 6 — Étiquettes | `GET /wp-json/adw-mec/v1/labels` | ✅ actif | Map `event_id` → `{labels, price, location, organizer}` (endpoint public consommé par Gimaweb). |
+| 7 — Push Gimaweb | cron 15 min + bouton admin | ❌ inactif | Pousse les bookings modifiés vers `POST /api/bookings/upsert` du serveur Gimaweb (`Authorization: Bearer <secret>`). |
 
 ### Module 4 — Pré-remplissage de la modale de réservation
 
@@ -49,7 +51,21 @@ curl -H "X-ADW-Secret: VOTRE_SECRET" \
 
 Paramètres : `event_id=<id>`, `since=<AAAA-MM-JJ ou ISO>` (créés/modifiés depuis), `per_page` (défaut 100, max 500).
 
-Réponse : `{ version, count, items: [ { id, event_id, event_title, date, created, modified, name, email, count, status, member_no, fields } ] }`.
+Réponse : `{ version, count, items: [ { id, event_id, event_title, first_name, last_name, name, email, count, booked_at, created, modified, status, wp_status, confirmed, verified, member_no, fields } ] }`.
+
+- `status` normalisé en majuscules (contrat miroir Gimaweb) : `CONFIRMED` (`mec_confirmed=1`), `PENDING` (`0`), `CANCELED` (`-1`), `TRASH` (post trash).
+- `member_no` : champ `reg` dont l'ID est réglé (défaut 26), ou libellé contenant « membre ».
+
+### Module 7 — Push vers Gimaweb
+
+Réglages → ADW MEC API : activer le push, saisir l'URL (`http://<serveur>:3000/api/bookings/upsert`) et le secret (`BOOKINGS_SECRET` du `.env` Gimaweb). Toutes les 15 min, les bookings `mec-books` créés/modifiés depuis le dernier envoi sont envoyés :
+
+```
+POST {push_url}
+Authorization: Bearer {push_secret}
+[ { "id": 10722, "event_id": 10519, "first_name": "Clarisse", "last_name": "Poncelet",
+    "email": "…", "booked_at": "2026-08-06 16:27:02", "status": "CONFIRMED", "member_no": "1234" } ]
+```
 
 ⚠️ **Le secret ne doit jamais apparaître côté navigateur** — usage réservé au futur backend de l'application (décision sécurité, voir CONTEXT.md du dépôt app).
 
@@ -72,4 +88,4 @@ Les 4 objets doivent apparaître dans la réponse JSON.
 
 ## Version
 
-0.5.1 — modules 1, 2, tarif, 3, 4 (préfill générique adw_*), 5. Tous les modules prévus sont livrés.
+0.6.0 — réécriture sur la base des exports WXR réels du 03/12/2026 : module 3 lit la limite dans `mec_booking` (et non `mec_total_bookings_limit`, absente du site), module 5 ajoute `first_name`/`last_name`/`confirmed`/`verified` + statut normalisé + n° de membre par champ 26, nouveau module 7 (push cron vers Gimaweb `/api/bookings/upsert`), test de diagnostic 5 des données MEC dans les réglages.

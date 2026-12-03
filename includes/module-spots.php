@@ -1,13 +1,20 @@
 <?php
 /**
- * Module 3 — Places restantes
+ * Module 3 — Places restantes (libres / vendues)
  *
  * Ajoute le champ « mec_availability » aux événements « mec-events » de
- * l'API REST publique : capacité et places restantes de l'événement, lues
- * dans les postmeta MEC « mec_tickets » (définition des billets avec
- * « limits ») et « mec_total_bookings_limit ».
+ * l'API REST publique.
  *
- * Permet d'afficher « Complet » dans l'app sans clé MEC.
+ * Source VÉRIFIÉE sur atelierduweb.be (exports WXR du 03/12/2026) :
+ * la limite de réservations vit dans la postmeta « mec_booking » (tableau
+ * sérialisé MEC) : « bookings_limit_unlimited » = '1' → illimité, sinon
+ * « bookings_limit » = plafond. La meta « mec_total_bookings_limit »
+ * N'EXISTE PAS sur ce site : elle n'est gardée que comme repli.
+ *
+ * Vendu = somme des participants des bookings « mec-books » (meta
+ * « mec_event_id » = l'événement), meta « mec_bookings_count » si présente,
+ * sinon count(mec_attendees), min. 1.
+ *
  * Lecture seule. Activable/désactivable dans Réglages → ADW MEC API.
  *
  * @package ADW_MECAPI
@@ -37,27 +44,44 @@ function adw_mecapi_spots_register() {
 }
 
 /**
- * Retourne capacité + places restantes, ou null si l'événement n'utilise
- * pas le module booking MEC.
+ * Lit la limite de réservations d'un événement.
  *
- * @param array $post_arr Données du post transmises par l'API REST.
- * @return array|null
+ * @param int $post_id ID de l'événement.
+ * @return array|null Tableau array('limit' => int|null, 'on' => bool) —
+ *                    limit null = illimité ; on false = module booking non configuré.
  */
-function adw_mecapi_get_availability($post_arr) {
-    $post_id = isset($post_arr['id']) ? (int) $post_arr['id'] : 0;
-    if (!$post_id) {
-        return null;
+function adw_mecapi_event_booking_limit($post_id) {
+    $raw = get_post_meta($post_id, 'mec_booking', true);
+    $booking = is_string($raw) ? maybe_unserialize($raw) : $raw;
+
+    if (is_array($booking) && !empty($booking)) {
+        $unlimited = isset($booking['bookings_limit_unlimited'])
+            && (string) $booking['bookings_limit_unlimited'] === '1';
+        $limit = isset($booking['bookings_limit']) ? (int) $booking['bookings_limit'] : 0;
+        return array(
+            'on' => true,
+            'limit' => (!$unlimited && $limit > 0) ? $limit : null,
+        );
     }
 
-    // Limite globale de bookings de l'événement (meta MEC).
-    $limit = (int) get_post_meta($post_id, 'mec_total_bookings_limit', true);
-    if ($limit <= 0) {
-        // Pas de module booking configuré sur cet événement.
-        return null;
+    // Repli : meta MEC plus ancienne (absente sur atelierduweb.be mais gardée
+    // pour compatibilité avec d'autres installations MEC).
+    $legacy = (int) get_post_meta($post_id, 'mec_total_bookings_limit', true);
+    if ($legacy > 0) {
+        return array('on' => true, 'limit' => $legacy);
     }
 
-    // Places déjà réservées : nombre de bookings confirmés/pending pour
-    // cet événement (post type « mec-books », meta « mec_event_id »).
+    return array('on' => false, 'limit' => null);
+}
+
+/**
+ * Nombre de places déjà vendues pour un événement (somme des participants
+ * des bookings publiés/en attente).
+ *
+ * @param int $post_id ID de l'événement.
+ * @return int
+ */
+function adw_mecapi_event_booked_count($post_id) {
     $bookings = get_posts(array(
         'post_type' => 'mec-books',
         'post_status' => array('publish', 'pending', 'new'),
@@ -69,18 +93,45 @@ function adw_mecapi_get_availability($post_arr) {
 
     $booked = 0;
     foreach ($bookings as $booking_id) {
-        // Compter les participants réels : champ « count » du booking
-        // (méta « mec_bookings_count »), sinon 1 par booking.
         $count = (int) get_post_meta($booking_id, 'mec_bookings_count', true);
-        $booked += ($count > 0 ? $count : 1);
+        if ($count <= 0) {
+            $attendees = get_post_meta($booking_id, 'mec_attendees', true);
+            $attendees = is_string($attendees) ? maybe_unserialize($attendees) : $attendees;
+            $count = is_array($attendees) ? count($attendees) : 0;
+        }
+        $booked += max(1, $count);
     }
 
-    $left = max(0, $limit - $booked);
+    return $booked;
+}
+
+/**
+ * Retourne limit/booked/left/full, ou null si l'événement n'utilise pas le
+ * module booking MEC.
+ *
+ * @param array $post_arr Données du post transmises par l'API REST.
+ * @return array|null
+ */
+function adw_mecapi_get_availability($post_arr) {
+    $post_id = isset($post_arr['id']) ? (int) $post_arr['id'] : 0;
+    if (!$post_id) {
+        return null;
+    }
+
+    $info = adw_mecapi_event_booking_limit($post_id);
+    if (empty($info['on'])) {
+        return null;
+    }
+
+    $limit = $info['limit'];
+    $booked = adw_mecapi_event_booked_count($post_id);
+    $left = ($limit === null) ? null : max(0, $limit - $booked);
 
     return array(
         'limit' => $limit,
         'booked' => $booked,
         'left' => $left,
-        'full' => ($left === 0),
+        'full' => ($limit !== null && $left === 0),
+        'unlimited' => ($limit === null),
     );
 }

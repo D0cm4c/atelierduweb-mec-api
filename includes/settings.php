@@ -54,6 +54,10 @@ function adw_mecapi_settings_save() {
         'module_prefill' => isset($_POST['module_prefill']) ? 1 : 0,
         'module_bookings' => isset($_POST['module_bookings']) ? 1 : 0,
         'bookings_secret' => isset($_POST['bookings_secret']) ? sanitize_text_field(wp_unslash($_POST['bookings_secret'])) : '',
+        'member_field_id' => isset($_POST['member_field_id']) ? max(1, absint($_POST['member_field_id'])) : 26,
+        'push_enabled' => isset($_POST['push_enabled']) ? 1 : 0,
+        'push_url' => isset($_POST['push_url']) ? esc_url_raw(wp_unslash($_POST['push_url'])) : '',
+        'push_secret' => isset($_POST['push_secret']) ? sanitize_text_field(wp_unslash($_POST['push_secret'])) : '',
     );
 
     update_option('adw_mecapi_settings', $settings);
@@ -144,7 +148,55 @@ function adw_mecapi_settings_page() {
                         <p class="description">Transmis via le header <code>X-ADW-Secret</code>. Longueur recommandée : 32+ caractères aléatoires.</p>
                     </td>
                 </tr>
+                <tr>
+                    <th scope="row"><label for="member_field_id">Champ « reg » du n° de membre</label></th>
+                    <td>
+                        <input type="number" min="1" step="1" id="member_field_id" name="member_field_id" class="small-text" value="<?php echo esc_attr(isset($settings['member_field_id']) ? (int) $settings['member_field_id'] : 26); ?>" />
+                        <span class="description">ID du champ personnalisé MEC contenant le n° de membre (vérifié sur le site : champ <code>26</code>, « N° de membre »). Détection par libellé « membre » en secours.</span>
+                    </td>
+                </tr>
             </table>
+
+            <h2 class="title">Envoi des réservations vers l'application Gimaweb (push)</h2>
+            <p>Le serveur Gimaweb reçoit les réservations via <code>POST &lt;URL&gt;/api/bookings/upsert</code> (protégé par le secret, header <code>Authorization: Bearer &lt;secret&gt;</code>). Envoi automatique toutes les 15 min si activé, ou manuel ci-dessous. Server-to-server uniquement — le secret ne va jamais au navigateur.</p>
+            <table class="form-table" role="presentation">
+                <tr>
+                    <th scope="row"><label for="push_enabled">Activer le push automatique</label></th>
+                    <td>
+                        <input type="checkbox" id="push_enabled" name="push_enabled" <?php checked(!empty($settings['push_enabled'])); ?> />
+                        <span class="description">Cron WordPress toutes les 15 minutes (bookings créés/modifiés depuis le dernier envoi).</span>
+                    </td>
+                </tr>
+                <tr>
+                    <th scope="row"><label for="push_url">URL du serveur Gimaweb</label></th>
+                    <td>
+                        <input type="text" id="push_url" name="push_url" class="regular-text" value="<?php echo esc_attr(isset($settings['push_url']) ? $settings['push_url'] : ''); ?>" placeholder="http://192.168.x.x:3000/api/bookings/upsert" autocomplete="off" />
+                        <span class="description">Endpoint <code>POST /api/bookings/upsert</code> du serveur Gimaweb (réseau local).</span>
+                    </td>
+                </tr>
+                <tr>
+                    <th scope="row"><label for="push_secret">Secret (BOOKINGS_SECRET)</label></th>
+                    <td>
+                        <input type="text" id="push_secret" name="push_secret" class="regular-text" value="<?php echo esc_attr(isset($settings['push_secret']) ? $settings['push_secret'] : ''); ?>" autocomplete="off" />
+                        <button type="button" class="button" onclick="var f=document.getElementById('push_secret');f.value=adwRandomSecret();f.focus();">Générer</button>
+                        <p class="description">Identique au <code>BOOKINGS_SECRET</code> du <code>.env</code> de Gimaweb. Comparaison sha256 côté serveur.</p>
+                    </td>
+                </tr>
+            </table>
+            <p>
+                <?php wp_nonce_field('adw_mecapi_push_now', 'adw_mecapi_push_nonce'); ?>
+                <button type="submit" name="adw_mecapi_do_push" value="1" class="button">Envoyer maintenant</button>
+                <label style="margin-left:8px;"><input type="checkbox" name="adw_mecapi_push_full" value="1" /> envoi complet (tous les bookings, ignore le curseur)</label>
+            </p>
+            <?php
+            $last_push = get_option('adw_mecapi_push_last', array());
+            if (is_array($last_push) && !empty($last_push['at'])) {
+                $push_txt = !empty($last_push['ok'])
+                    ? sprintf('Dernier push : %s — OK, %d réservation(s), HTTP %d.', esc_html($last_push['at']), (int) $last_push['count'], (int) $last_push['http'])
+                    : sprintf('Dernier push : %s — ÉCHEC (HTTP %d) : %s', esc_html($last_push['at']), (int) $last_push['http'], esc_html($last_push['error']));
+                echo '<p class="description">' . $push_txt . '</p>';
+            }
+            ?>
 
             <?php submit_button('Enregistrer les réglages'); ?>
         </form>
@@ -269,6 +321,46 @@ function adw_mecapi_settings_page() {
                         <a href="<?php echo esc_url($link); ?>" target="_blank" class="button button-small" style="margin-left:8px;">Ouvrir le test dans un onglet</a>
                     <?php endif; ?>
                 </td>
+            </tr>
+
+            <?php
+            /* Test 5 : diagnostic des données MEC réelles (lecture seule, vérifiées
+               par les exports WXR du 03/12/2026 : post type mec-books, metas
+               mec_event_id / mec_attendees / mec_booking_time / mec_confirmed,
+               limite dans mec_booking, n° de membre = champ reg 26). */
+            $n_books = count(get_posts(array('post_type' => 'mec-books', 'post_status' => 'any', 'posts_per_page' => -1, 'fields' => 'ids')));
+            $n_pub = count(get_posts(array('post_type' => 'mec-books', 'post_status' => 'publish', 'posts_per_page' => -1, 'fields' => 'ids')));
+            $last_books = get_posts(array('post_type' => 'mec-books', 'post_status' => 'any', 'posts_per_page' => 1, 'orderby' => 'ID', 'order' => 'DESC'));
+            $keys_ok = array(); $keys_bad = array();
+            if (!empty($last_books)) {
+                $bid = (int) $last_books[0]->ID;
+                foreach (array('mec_event_id', 'mec_attendees', 'mec_booking_time', 'mec_confirmed') as $k) {
+                    $v = get_post_meta($bid, $k, true);
+                    if ($v !== '' && $v !== null && $v !== false) { $keys_ok[] = $k; } else { $keys_bad[] = $k; }
+                }
+            }
+            $last_ev = get_posts(array('post_type' => 'mec-events', 'post_status' => 'publish', 'posts_per_page' => 1, 'orderby' => 'ID', 'order' => 'DESC'));
+            $ev_detail = 'aucun événement';
+            if (!empty($last_ev)) {
+                $info = adw_mecapi_event_booking_limit((int) $last_ev[0]->ID);
+                $ev_detail = 'event #' . (int) $last_ev[0]->ID . ' : ' . (!empty($info['on']) ? 'limite ' . ($info['limit'] === null ? 'illimitée' : '= ' . (int) $info['limit']) : 'booking non configuré');
+            }
+            $fid = adw_mecapi_member_field_id();
+            $recent = get_posts(array('post_type' => 'mec-books', 'post_status' => 'any', 'posts_per_page' => 50, 'orderby' => 'ID', 'order' => 'DESC'));
+            $with_no = 0;
+            foreach ($recent as $b) {
+                $att = get_post_meta((int) $b->ID, 'mec_attendees', true);
+                $att = is_string($att) ? maybe_unserialize($att) : $att;
+                $reg = (is_array($att) && isset($att[0]['reg']) && is_array($att[0]['reg'])) ? $att[0]['reg'] : array();
+                if (isset($reg[$fid]) && (string) $reg[$fid] !== '') { $with_no++; }
+            }
+            $ok = $n_books > 0 && empty($keys_bad);
+            $detail = sprintf('%d bookings (%d publiés) ; clés %s ; %s ; champ membre #%d renseigné sur %d/50 derniers.', $n_books, $n_pub, empty($keys_bad) ? 'OK (' . implode(', ', $keys_ok) . ')' : 'MANQUANTES : ' . implode(', ', $keys_bad), $ev_detail, $fid, $with_no);
+            ?>
+            <tr>
+                <td><strong>5. Données MEC réelles (bookings + limites + n° membre)</strong></td>
+                <td><?php echo $ok ? '✅ <strong style="color:#00a32a;">OK</strong>' : '❌ <strong style="color:#d63638;">PAS OK</strong>'; ?></td>
+                <td><?php echo esc_html($detail); ?></td>
             </tr>
             </tbody>
         </table>
