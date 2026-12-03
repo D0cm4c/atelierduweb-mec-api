@@ -27,7 +27,8 @@
  *   - Lecture seule.
  *
  * Paramètres : ?event_id=<id>, ?since=<AAAA-MM-JJ ou ISO>, ?per_page= (défaut
- * 100, max 500).
+ * 100, max 500), ?page= (défaut 1 — pagination réelle côté WP_Query, sinon
+ * chaque page renvoyait les per_page premiers).
  *
  * @package ADW_MECAPI
  */
@@ -62,6 +63,11 @@ function adw_mecapi_bookings_register() {
             'per_page' => array(
                 'type' => 'integer',
                 'default' => 100,
+                'sanitize_callback' => 'absint',
+            ),
+            'page' => array(
+                'type' => 'integer',
+                'default' => 1,
                 'sanitize_callback' => 'absint',
             ),
         ),
@@ -116,11 +122,13 @@ function adw_mecapi_bookings_list($request) {
     $event_id = $request->get_param('event_id');
     $since = $request->get_param('since');
     $per_page = min(500, max(1, (int) $request->get_param('per_page')));
+    $page = max(1, (int) $request->get_param('page'));
 
     $args = array(
         'post_type' => 'mec-books',
         'post_status' => 'any',
         'posts_per_page' => $per_page,
+        'paged' => $page,
         'orderby' => 'ID',
         'order' => 'ASC',
     );
