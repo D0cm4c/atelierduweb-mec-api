@@ -1,6 +1,6 @@
 <?php
 /**
- * Module 5 — Inscriptions (bookings) + payload partagé avec le push Gimaweb
+ * Module 5 — Inscriptions (bookings) + payload exposé à l'endpoint /inscriptions (pull Gimaweb)
  *
  * Route REST protégée : GET /wp-json/adw-mec/v1/inscriptions
  *
@@ -246,7 +246,7 @@ function adw_mecapi_member_no($reg, $fields) {
 
 /**
  * Construit le payload normalisé d'un booking — utilisé par l'endpoint GET
- * /inscriptions ET par le push vers Gimaweb (POST /api/bookings/upsert).
+ * /inscriptions, tiré par Gimaweb (pull, X-ADW-Secret).
  *
  * @param WP_Post $booking Post « mec-books ».
  * @return array
