@@ -2,14 +2,14 @@
 /**
  * Plugin Name: Atelier du Web — MEC API
  * Description: Expose les données de M.E. Calendar (organisateur, lieu, tarif, places restantes, étiquettes, inscriptions) et pousse les réservations vers l'application Gimaweb — pour la gestion des membres de l'Atelier du Web.
- * Version: 0.6.0
+ * Version: 0.6.1
  * Author: Atelier du Web
  * License: GPL-2.0-or-later
  * Text Domain: adw-mecapi
  *
  * Garanties (site en production) :
  *   - Lecture seule : aucune écriture en base, aucun fichier modifié
- *     (seule l'option « adw_mecapi_settings » + les curseurs de push
+ *     (seule l'option « adw_mecapi_settings » est écrite, via les réglages).
  *     « adw_mecapi_push_* » sont écrits, via les réglages/le cron).
  *   - Hooks : « rest_api_init », « wp_footer » (préfill, seulement si
  *     paramètres adw_*), « template_redirect » (modale), cron, admin.
@@ -33,7 +33,6 @@ require_once plugin_dir_path(__FILE__) . 'includes/module-spots.php';
 require_once plugin_dir_path(__FILE__) . 'includes/module-bookings.php';
 require_once plugin_dir_path(__FILE__) . 'includes/module-labels.php';
 require_once plugin_dir_path(__FILE__) . 'includes/module-prefill.php';
-require_once plugin_dir_path(__FILE__) . 'includes/module-push.php';
 require_once plugin_dir_path(__FILE__) . 'includes/settings.php';
 
 /**
@@ -49,26 +48,15 @@ function adw_mecapi_activate() {
         'module_bookings' => 0, // Désactivé par défaut — nécessite un secret.
         'bookings_secret' => '',
         'member_field_id' => 26, // Champ « reg » du n° de membre (vérifié sur le site).
-        'push_enabled' => 0,
-        'push_url' => '',
-        'push_secret' => '',
     );
     $existing = get_option('adw_mecapi_settings', array());
     if (!is_array($existing)) {
         $existing = array();
     }
     update_option('adw_mecapi_settings', wp_parse_args($existing, $defaults));
-    adw_mecapi_push_schedule();
 }
 register_activation_hook(__FILE__, 'adw_mecapi_activate');
 
-/**
- * Désactivation : supprime le cron de push. Rollback = désactiver le plugin.
- */
-function adw_mecapi_deactivate() {
-    adw_mecapi_push_unschedule();
-}
-register_deactivation_hook(__FILE__, 'adw_mecapi_deactivate');
 
 /**
  * Réécrit les clés manquantes des réglages au chargement (installations
@@ -81,9 +69,6 @@ function adw_mecapi_ensure_defaults() {
     }
     $defaults = array(
         'member_field_id' => 26,
-        'push_enabled' => 0,
-        'push_url' => '',
-        'push_secret' => '',
     );
     $changed = false;
     foreach ($defaults as $key => $value) {
@@ -98,15 +83,6 @@ function adw_mecapi_ensure_defaults() {
 }
 add_action('init', 'adw_mecapi_ensure_defaults');
 
-/**
- * Règle le push : le cron ne tourne que si le module est activé.
- */
-function adw_mecapi_push_gate() {
-    if (adw_mecapi_setting('push_enabled')) {
-        adw_mecapi_push_schedule();
-    }
-}
-add_action('init', 'adw_mecapi_push_gate');
 
 /**
  * Réglages du plugin (helper partagé par tous les modules).

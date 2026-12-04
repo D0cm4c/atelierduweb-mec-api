@@ -56,18 +56,9 @@ Réponse : `{ version, count, items: [ { id, event_id, event_title, first_name, 
 - `status` normalisé en majuscules (contrat miroir Gimaweb) : `CONFIRMED` (`mec_confirmed=1`), `PENDING` (`0`), `CANCELED` (`-1`), `TRASH` (post trash).
 - `member_no` : champ `reg` dont l'ID est réglé (défaut 26), ou libellé contenant « membre ».
 
-### Module 7 — Push vers Gimaweb
+### Module 5 — Endpoint inscriptions (pull Gimaweb)
 
-Réglages → ADW MEC API : activer le push, saisir l'URL (`http://<serveur>:3000/api/bookings/upsert`) et le secret (`BOOKINGS_SECRET` du `.env` Gimaweb). Toutes les 15 min, les bookings `mec-books` créés/modifiés depuis le dernier envoi sont envoyés :
-
-```
-POST {push_url}
-Authorization: Bearer {push_secret}
-[ { "id": 10722, "event_id": 10519, "first_name": "Clarisse", "last_name": "Poncelet",
-    "email": "…", "booked_at": "2026-08-06 16:27:02", "status": "CONFIRMED", "member_no": "1234" } ]
-```
-
-⚠️ **Le secret ne doit jamais apparaître côté navigateur** — usage réservé au futur backend de l'application (décision sécurité, voir CONTEXT.md du dépôt app).
+Aucun push : le site est hébergé publiquement et Gimaweb est local (aucun port ouvert). C'est **Gimaweb qui tire** : `GET /wp-json/adw-mec/v1/inscriptions?since=…` avec le header `X-ADW-Secret` (même secret que la carte « Secret du plugin ADW MEC API » de Gimaweb, via `POST /api/bookings/sync-pull`).
 
 ## Garanties production
 
@@ -88,4 +79,5 @@ Les 4 objets doivent apparaître dans la réponse JSON.
 
 ## Version
 
+0.6.1 — suppression du module 7 (push vers Gimaweb) : pas de LAN, le site est hébergé ailleurs, Gimaweb ne doit jamais être exposé. La synchro passe exclusivement en pull (endpoint `/inscriptions` + `X-ADW-Secret`).
 0.6.0 — réécriture sur la base des exports WXR réels du 03/12/2026 : module 3 lit la limite dans `mec_booking` (et non `mec_total_bookings_limit`, absente du site), module 5 ajoute `first_name`/`last_name`/`confirmed`/`verified` + statut normalisé + n° de membre par champ 26, nouveau module 7 (push cron vers Gimaweb `/api/bookings/upsert`), test de diagnostic 5 des données MEC dans les réglages.
