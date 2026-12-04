@@ -27,7 +27,8 @@
  *   - Lecture seule.
  *
  * Paramètres : ?event_id=<id>, ?since=<AAAA-MM-JJ ou ISO>, ?per_page= (défaut
- * 100, max 500).
+ * 100, max 500), ?page= (défaut 1 — pagination réelle côté WP_Query, sinon
+ * chaque page renvoyait les per_page premiers).
  *
  * @package ADW_MECAPI
  */
@@ -62,6 +63,11 @@ function adw_mecapi_bookings_register() {
             'per_page' => array(
                 'type' => 'integer',
                 'default' => 100,
+                'sanitize_callback' => 'absint',
+            ),
+            'page' => array(
+                'type' => 'integer',
+                'default' => 1,
                 'sanitize_callback' => 'absint',
             ),
         ),
@@ -116,11 +122,13 @@ function adw_mecapi_bookings_list($request) {
     $event_id = $request->get_param('event_id');
     $since = $request->get_param('since');
     $per_page = min(500, max(1, (int) $request->get_param('per_page')));
+    $page = max(1, (int) $request->get_param('page'));
 
     $args = array(
         'post_type' => 'mec-books',
         'post_status' => 'any',
         'posts_per_page' => $per_page,
+        'paged' => $page,
         'orderby' => 'ID',
         'order' => 'ASC',
     );
@@ -225,21 +233,37 @@ function adw_mecapi_booking_status($booking) {
 
 /**
  * Extrait le n° de membre des champs « reg » : d'abord par libellé contenant
- * « membre », sinon par l'ID de champ réglé (défaut 26). Null si vide.
+ * « membre » (ex. « Numéro de membre (Optionnel) »), sinon par l'ID de champ
+ * réglé (défaut 26). Null si vide.
+ *
+ * v0.6.2 : la valeur n'est retenue QUE si elle ressemble à un n° de membre
+ * (≥ 3 chiffres, préfixe « ADW » optionnel — ex. « 1234 », « ADW-1234 »).
+ * Un texte libre (adresse, remarque) ne doit JAMAIS partir en member_no :
+ * Gimaweb en extrairait les chiffres et pourrait matcher le mauvais membre.
  *
  * @param array $reg    Champs reg du participant (id => valeur).
  * @param array $fields Champs reg avec libellés (label => valeur).
  * @return string|null
  */
 function adw_mecapi_member_no($reg, $fields) {
+    $valide = function ($v) {
+        if (!is_string($v) && !is_numeric($v)) {
+            return null;
+        }
+        $v = trim((string) $v);
+        return preg_match('/^(?:adw[\s-]*)?\d{3,}$/i', $v) === 1 ? $v : null;
+    };
     foreach ($fields as $label => $value) {
-        if (stripos((string) $label, 'membre') !== false && (string) $value !== '') {
-            return (string) $value;
+        if (stripos((string) $label, 'membre') !== false) {
+            $v = $valide($value);
+            if ($v !== null) {
+                return $v;
+            }
         }
     }
     $fid = adw_mecapi_member_field_id();
-    if (isset($reg[$fid]) && (string) $reg[$fid] !== '') {
-        return (string) $reg[$fid];
+    if (isset($reg[$fid])) {
+        return $valide((string) $reg[$fid]);
     }
     return null;
 }

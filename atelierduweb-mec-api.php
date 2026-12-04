@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Atelier du Web — MEC API
  * Description: Expose les données de M.E. Calendar (organisateur, lieu, tarif, places restantes, étiquettes, inscriptions) et pousse les réservations vers l'application Gimaweb — pour la gestion des membres de l'Atelier du Web.
- * Version: 0.6.1
+ * Version: 0.6.2
  * Author: Atelier du Web
  * License: GPL-2.0-or-later
  * Text Domain: adw-mecapi
@@ -24,7 +24,7 @@ if (!defined('ABSPATH')) {
     return;
 }
 
-define('ADW_MECAPI_VERSION', '0.6.0');
+define('ADW_MECAPI_VERSION', '0.6.2');
 
 require_once plugin_dir_path(__FILE__) . 'includes/module-organizer.php';
 require_once plugin_dir_path(__FILE__) . 'includes/module-location.php';

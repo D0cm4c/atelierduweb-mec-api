@@ -49,7 +49,7 @@ curl -H "X-ADW-Secret: VOTRE_SECRET" \
   "https://atelierduweb.be/wp-json/adw-mec/v1/inscriptions?per_page=100"
 ```
 
-Paramètres : `event_id=<id>`, `since=<AAAA-MM-JJ ou ISO>` (créés/modifiés depuis), `per_page` (défaut 100, max 500).
+Paramètres : `event_id=<id>`, `since=<AAAA-MM-JJ ou ISO>` (créés/modifiés depuis), `per_page` (défaut 100, max 500), `page` (défaut 1 — pagination réelle, sinon chaque page renvoyait les `per_page` premiers).
 
 Réponse : `{ version, count, items: [ { id, event_id, event_title, first_name, last_name, name, email, count, booked_at, created, modified, status, wp_status, confirmed, verified, member_no, fields } ] }`.
 
@@ -79,5 +79,6 @@ Les 4 objets doivent apparaître dans la réponse JSON.
 
 ## Version
 
+0.6.2 — `/inscriptions` : paramètre `page` + `paged` dans la requête WP_Query (pagination réelle ; avant, au-delà de `per_page` résultats, chaque page renvoyait les mêmes). Testé avec les 201 vrais `mec-books` de l'export du 03/12/2026 (Gimaweb v1.6.8 : 3 pages → 201 réservations reçues). `member_no` : détecté par libellé contenant « membre » (ex. « Numéro de membre (Optionnel) »), et la valeur n'est retenue que si elle ressemble à un n° (`^(?:ADW[\s-]*)?\d{3,}$`) — un texte libre (adresse) ne part jamais en `member_no`.
 0.6.1 — suppression du module 7 (push vers Gimaweb) : pas de LAN, le site est hébergé ailleurs, Gimaweb ne doit jamais être exposé. La synchro passe exclusivement en pull (endpoint `/inscriptions` + `X-ADW-Secret`).
 0.6.0 — réécriture sur la base des exports WXR réels du 03/12/2026 : module 3 lit la limite dans `mec_booking` (et non `mec_total_bookings_limit`, absente du site), module 5 ajoute `first_name`/`last_name`/`confirmed`/`verified` + statut normalisé + n° de membre par champ 26, nouveau module 7 (push cron vers Gimaweb `/api/bookings/upsert`), test de diagnostic 5 des données MEC dans les réglages.
