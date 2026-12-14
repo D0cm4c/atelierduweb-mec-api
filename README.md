@@ -77,6 +77,7 @@ https://atelierduweb.be/wp-json/wp/v2/mec-events?per_page=1&_fields=id,title,mec
 
 Les 4 objets doivent apparaître dans la réponse JSON.
 
+0.6.3 — nouveau champ REST `mec_dates` sur `mec-events` (occurrences réelles MEC : `mec_start_date` + `mec_in_days` + répétition daily/weekly déroulée, plafond 200). Gimaweb v1.6.12 le prend en priorité sur le texte de l'extrait pour classer les formations.
 ## Version
 
 0.6.2 — `/inscriptions` : paramètre `page` + `paged` dans la requête WP_Query (pagination réelle ; avant, au-delà de `per_page` résultats, chaque page renvoyait les mêmes). Testé avec les 201 vrais `mec-books` de l'export du 03/12/2026 (Gimaweb v1.6.8 : 3 pages → 201 réservations reçues). `member_no` : détecté par libellé contenant « membre » (ex. « Numéro de membre (Optionnel) »), et la valeur n'est retenue que si elle ressemble à un n° (`^(?:ADW[\s-]*)?\d{3,}$`) — un texte libre (adresse) ne part jamais en `member_no`.
