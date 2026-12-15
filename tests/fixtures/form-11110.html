@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<!-- Mock fidèle du formulaire de réservation MEC de la page réelle
+     https://atelierduweb.be/formation/gerez-vos-mots-de-passe-facilement-327/
+     (événement 11110) — structure relevée dans le HTML fourni :
+     form#mec_book_form11110, conteneur #mec_booking11110, champs reg
+     book[tickets][1001][reg][FID] dans .mec-book-reg-field[data-field-id],
+     champs fixes book[fields][FID] dans .mec-book-bfixed-fields-container,
+     compteur de billets book[tickets][1001][count], champs système cachés. -->
+<html>
+<head><title>Gérez vos mots de passe facilement - L'Atelier du web</title></head>
+<body>
+<div id="mec_booking11110" class="mec-booking">
+  <form id="mec_book_form11110" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="action" value="mec_book_form">
+    <input type="hidden" name="event_id" value="11110">
+    <input type="hidden" name="step" value="1">
+    <input type="hidden" name="_wpnonce" value="abc123">
+
+    <!-- étape 1 : billets -->
+    <div class="mec-book-ticket-container" data-ticket-id="1001">
+      <label>Tarif atelier</label>
+      <input type="number" name="book[tickets][1001][count]" value="1" min="1" max="4" class="mec-book-ticket-limit">
+    </div>
+
+    <!-- étape 2 : champs du participant (rendus en AJAX dans la vraie page) -->
+    <ul class="mec-book-reg-fields">
+      <li class="mec-book-reg-field mec-book-reg-field-name" data-ticket-id="1001" data-field-id="1">
+        <label>Nom complet</label>
+        <input type="text" name="book[tickets][1001][reg][1][name]" value="">
+      </li>
+      <li class="mec-book-reg-field mec-book-reg-field-mec_email" data-ticket-id="1001" data-field-id="0">
+        <label>Email</label>
+        <input type="email" name="book[tickets][1001][reg][0][email]" value="">
+      </li>
+      <!-- data-field-id réels du site (FIELD_IDS du plugin) -->
+      <li class="mec-book-reg-field mec-book-reg-field-text" data-ticket-id="1001" data-field-id="26">
+        <label>Numéro de membre (Optionnel)</label>
+        <input type="text" name="book[tickets][1001][reg][26]" value="">
+      </li>
+      <li class="mec-book-reg-field mec-book-reg-field-date" data-ticket-id="1001" data-field-id="2">
+        <label>Date de naissance</label>
+        <input type="text" name="book[tickets][1001][reg][2]" placeholder="mm/dd/yyyy" value="">
+      </li>
+      <li class="mec-book-reg-field mec-book-reg-field-text" data-ticket-id="1001" data-field-id="3">
+        <label>Adresse postale</label>
+        <input type="text" name="book[tickets][1001][reg][3]" value="Ancienne adresse 12"> <!-- déjà rempli : JAMAIS écrasé -->
+      </li>
+      <li class="mec-book-reg-field mec-book-reg-field-text" data-ticket-id="1001" data-field-id="4">
+        <label>Code postal</label>
+        <input type="text" name="book[tickets][1001][reg][4]" value="">
+      </li>
+      <!-- libellé volontairement trompeur : la reconnaissance se fait par data-field-id=5 -->
+      <li class="mec-book-reg-field mec-book-reg-field-text" data-ticket-id="1001" data-field-id="5">
+        <label>Libellé bizarre</label>
+        <input type="tel" name="book[tickets][1001][reg][5]" value="">
+      </li>
+      <li class="mec-book-reg-field mec-book-reg-field-radio" data-ticket-id="1001" data-field-id="6">
+        <label>Genre</label>
+        <label><input type="radio" name="book[tickets][1001][reg][6]" value="M"> Masculin</label>
+        <label><input type="radio" name="book[tickets][1001][reg][6]" value="F"> Féminin</label>
+      </li>
+      <!-- le statut arrive en AJAX (étape suivante) : inséré plus tard par le test -->
+    </ul>
+
+    <!-- champs fixes (bfixed) -->
+    <div class="mec-book-bfixed-fields-container">
+      <p class="mec-book-bfixed-field mec-book-bfixed-field-text" data-field-id="8">
+        <label>Comment avez-vous entendu parler de nous ?</label>
+        <input type="text" name="book[fields][8]" value="">
+      </p>
+    </div>
+
+    <div id="mec_booking_message11110" class="mec-util-hidden"></div>
+    <button type="submit" class="mec-book-form-next-button">Suivant</button>
+  </form>
+</div>
+</body>
+</html>

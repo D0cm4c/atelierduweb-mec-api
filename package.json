@@ -1,0 +1,12 @@
+{
+  "name": "atelierduweb-mec-api",
+  "version": "0.6.3",
+  "description": "Plugin WordPress Atelier du web — endpoints REST adw-mec (préfill, inscriptions, dates, labels)",
+  "private": true,
+  "scripts": {
+    "test": "node tests/prefill-mock.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.0"
+  }
+}
